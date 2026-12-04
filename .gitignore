@@ -1,0 +1,5 @@
+node_modules/
+dist/
+tests/sample.pdf
+__pycache__/
+*.pyc

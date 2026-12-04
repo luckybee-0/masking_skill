@@ -1,0 +1,14 @@
+{
+  "name": "pii-masker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "기관공유데이터 개인정보 점검·마스킹 (브라우저 단독 실행, 외부 전송 없음)",
+  "scripts": { "build": "python build.py" },
+  "dependencies": {
+    "pdfjs-dist": "3.11.174",
+    "lindera-wasm-web-ko-dic": "2.0.0",
+    "tesseract.js-core": "5.1.1",
+    "@tesseract.js-data/kor": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0"
+  }
+}

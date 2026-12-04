@@ -1,0 +1,132 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>개인정보 점검·마스킹</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f4f6;color:#191f28;font:16px/1.6 'Malgun Gothic','Apple SD Gothic Neo',sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 20px 80px}h1{font-size:26px;margin:8px 0 4px}h2{font-size:21px;margin:0 0 6px}p{margin:4px 0;color:#4e5968}
+.steps{display:flex;gap:6px;margin:14px 0 20px;flex-wrap:wrap}.steps span{padding:4px 12px;border-radius:99px;background:#e5e8eb;color:#6b7684;font-size:14px}.steps .on{background:#3182f6;color:#fff}
+.box{background:#fff;border-radius:16px;padding:24px;margin-bottom:16px}.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+.card{display:block;text-align:left;font:inherit;border:2px solid #e5e8eb;background:#fff;border-radius:16px;padding:22px;cursor:pointer;font-size:19px;font-weight:700}.card:hover:not(.off){border-color:#3182f6}.card small{display:block;font-weight:400;font-size:14px;color:#6b7684;margin-top:6px}.card.off{background:#f9fafb;color:#8b95a1;cursor:default}
+.btn{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 22px;background:#3182f6;color:#fff;cursor:pointer}.btn.g{background:#e8f3ff;color:#1b64da}.btn:disabled{background:#d1d6db;color:#fff;cursor:not-allowed}.btn.s{padding:6px 12px;font-size:14px}
+.drop{display:block;border:2px dashed #b0b8c1;border-radius:16px;padding:40px;text-align:center;cursor:pointer;background:#fafbfc}.drop.hv{border-color:#3182f6;background:#e8f3ff}.drop input{display:none}
+.err{background:#ffeeee;color:#d22030;border-radius:12px;padding:12px 16px;margin:12px 0}.ok{background:#e8f7ee;color:#0a7a3d;border-radius:12px;padding:12px 16px;margin:12px 0}.warn{background:#fff6e0;color:#8a5a00;border-radius:12px;padding:12px 16px;margin:12px 0}
+label.f{display:block;font-weight:700;margin:16px 0 6px}input[type=text],input[type=number],input[type=month],input[type=date],select{font:inherit;padding:10px 12px;border:1px solid #d1d6db;border-radius:10px;background:#fff;max-width:100%}input[type=text]{width:100%}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.tw{overflow:auto;max-height:60vh;border:1px solid #e5e8eb;border-radius:12px}
+table{border-collapse:collapse;font-size:14px;width:max-content;min-width:100%}th,td{border:1px solid #e5e8eb;padding:5px 9px;white-space:pre-wrap;max-width:280px;vertical-align:top}th{background:#f9fafb;position:sticky;top:0;z-index:1}td.rn,th.rn{color:#8b95a1;text-align:right;position:sticky;left:0;background:#f9fafb;cursor:default}
+td.sus{background:#fff8d6;cursor:pointer}td.on{background:#d6e8ff;cursor:pointer}td.mk{background:#eef4ff}td.warn2{background:#ffe0b2;cursor:pointer}s{color:#8b95a1}i.x{background:#ffd6d6;color:#c01020;font-style:normal;outline:1px solid #e44;border-radius:3px}
+.sm{font-size:13px;color:#6b7684}.cats label{display:block;font-size:14px;margin:2px 0}.pill{display:inline-block;background:#f2f4f6;border-radius:99px;padding:2px 12px;font-size:14px;margin:2px 4px 2px 0}
+@media(max-width:700px){.cards{grid-template-columns:1fr}}
+</style></head><body><main><h1>개인정보 점검·마스킹</h1><p>올린 파일은 이 PC의 브라우저 안에서만 처리되며 외부로 전송되지 않습니다.</p><div class="steps" id="st"></div><div id="app"></div></main>
+
+<script id="core">
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function detEnc(buf){try{new TextDecoder('utf-8',{fatal:true}).decode(buf);return'utf-8'}catch(e){return'euc-kr'}}
+function detDelim(t){let best=',',bn=-1;for(const d of [',','\t',';','|']){let n=0,q=false;for(let i=0;i<Math.min(t.length,5000);i++){const c=t[i];if(c=='"')q=!q;else if(!q&&(c=='\n'||c=='\r'))break;else if(!q&&c==d)n++}if(n>bn){bn=n;best=d}}return best}
+function parseCSV(t,d){const R=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
+ if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+ else if(c=='"'&&f==='')q=true;else if(c==d){r.push(f);f=''}
+ else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;r.push(f);R.push(r);r=[];f=''}else f+=c}
+ if(f!==''||r.length){r.push(f);R.push(r)}return R}
+function serCSV(R,d,eol,endNL){const q=v=>(/["\r\n]/.test(v)||v.includes(d))?'"'+v.replace(/"/g,'""')+'"':v;return R.map(r=>r.map(q).join(d)).join(eol)+(endNL?eol:'')}
+let CP;function encKR(s){if(!CP){CP=new Map();const d=new TextDecoder('euc-kr');for(let a=0x81;a<=0xFE;a++)for(let b=0x41;b<=0xFE;b++){const ch=d.decode(new Uint8Array([a,b]));if(ch.length==1&&ch!='\uFFFD'&&!CP.has(ch))CP.set(ch,[a,b])}}
+ const o=[],bad=new Set();for(const ch of s){const c=ch.codePointAt(0);if(c<128)o.push(c);else{const m=CP.get(ch);if(m){o.push(m[0],m[1])}else bad.add(ch)}}return{bytes:Uint8Array.from(o),bad:[...bad]}}
+function maskAddr(v){const t=v.trim().split(/\s+/),a=t[0]||'',b=t[1]||'';
+ if(/^(서울|부산|대구|인천|대전|울산)(특별시|광역시|시)$/.test(a)||a=='광주광역시')return /^.+[구군]$/.test(b)?a+' '+b:null;
+ if(a=='세종특별자치시')return a;
+ if(/도$/.test(a)&&/^.+[시군]$/.test(b))return a+' '+b;return null}
+const dig=v=>v.replace(/\d/g,'*');
+const M={email:v=>v.includes('@')?v.replace(/^[^@]*@/,'****@'):null,phone:dig,name:()=>'***',addr:maskAddr,rrn:dig,acct:dig,birth:dig,car:v=>v.replace(/[가-힣0-9A-Za-z]/g,'*')};
+const TL={email:'이메일',phone:'휴대폰번호',name:'이름',addr:'주소',rrn:'주민·외국인등록번호',acct:'계좌번호',birth:'생년월일',car:'차량번호'};
+const DET=[['email',/^[^@\s]+@[^@\s]+\.[^@\s]+$/],['phone',/^01[016-9][-\s]?\d{3,4}[-\s]?\d{4}$/],['rrn',/^\d{6}[-\s]?[1-8]\d{6}$/],['car',/^\d{2,3}\s?[가-힣]\s?\d{4}$/],['addr',/^(서울|부산|대구|인천|대전|울산|광주|세종|경기|강원|충청|충북|충남|전라|전북|전남|경상|경북|경남|제주)\S*\s+\S+/]];
+const HG=[['email',/이메일|메일|e-?mail/i],['rrn',/주민|외국인등록/],['phone',/휴대|핸드폰|전화|연락처|모바일/],['acct',/계좌/],['birth',/생년|생일/],['car',/차량|차번/],['addr',/주소/],['name',/이름|성명|담당자|대표자|신청자/]];
+const detVal=v=>{const s=v.trim();for(const[t,re]of DET)if(re.test(s))return t;return null};
+const guessCol=h=>{for(const[t,re]of HG)if(re.test(h))return t;return''};
+const CATS=[
+{id:'inv',n:'보이지 않는 문자(특수 공백 등)',s:/[\u00A0\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060\uFEFF]/.source,on:1},
+{id:'ctl',n:'줄바꿈·탭·제어문자',s:/[\u0000-\u001F\u007F]/.source,on:1},
+{id:'emo',n:'이모지',s:'\\p{Extended_Pictographic}',on:1},
+{id:'shp',n:'도형·전각 기호(★ ※ ○ 등)',s:/[\u203B\u2020\u2021\u2030\u2190-\u23FF\u2460-\u27BF\u2B00-\u2BFF\u3200-\u32FF\u00A7\u00A4\u00B6]/.source,on:1},
+{id:'jam',n:'한글 자모 단독(ㅋ ㅠ 등)',s:/[\u3131-\u318E]/.source,on:1},
+{id:'brk',n:'깨진 글자(�)',s:/\uFFFD/.source,on:1},
+{id:'rsk',n:"HTML·SQL 등 위험 기호( < > & ' ; \\ | )",s:/[<>&';\\|]/.source,on:1},
+{id:'sym',n:'그 밖의 기호( ! # $ ^ ` { } [ ] = + ? * )',s:/[!#$^`{}\[\]=+?*]/.source,sm:/[!#$^`{}\[\]=+?]/.source,on:1},
+{id:'cq',n:'쉼표·큰따옴표',s:/[,"]/.source,on:0}];
+function mkRe(cats,masked){const p=CATS.filter(c=>cats[c.id]).map(c=>masked&&c.sm?c.sm:c.s);return p.length?new RegExp('('+p.join('|')+')','u'):null}
+function scanSpecial(R,mk,cats){const cnt={},cells=[],res=CATS.filter(c=>cats[c.id]).map(c=>[c,new RegExp(c.s,'u'),c.sm?new RegExp(c.sm,'u'):null]);
+ R.forEach((row,r)=>row.forEach((v,c)=>{if(!v)return;const m=mk.has(r+','+c);res.forEach(([cat,re,rm])=>{if((m&&rm?rm:re).test(v)){cnt[cat.id]=(cnt[cat.id]||0)+1;cells.push([r,c,cat.id])}})}));return{cnt,cells}}
+function period(prec,v){v=v||'';if(prec=='y')return /^\d{4}$/.test(v)?v:'';if(prec=='m')return /^\d{4}-(0[1-9]|1[0-2])$/.test(v)?v.replace('-','.'):'';return /^\d{4}-\d\d-\d\d$/.test(v)&&!isNaN(Date.parse(v))?v.replace(/-/g,'.'):''}
+const badName=n=>(n.match(/[\\\/:*?"<>|]/g)||[]);
+const fileName=(n,p)=>'행정안전부_'+n.trim()+'('+p+')_가공완료.csv';
+function applyMask(rows,sel,ty){const R=rows.map(r=>r.slice()),mk=new Set(),cnt={};let un=0;sel.forEach(k=>{const[r,c]=k.split(',').map(Number),v=rows[r][c],t=ty.get(k);if(!t||v==='')return;const m=M[t](v);if(m===null)un++;else{R[r][c]=m;mk.add(k);cnt[t]=(cnt[t]||0)+1}});return{R,mk,cnt,un}}
+</script>
+
+<script>
+const $=s=>document.querySelector(s),vis=s=>s.replace(/\r/g,'').replace(/\n/g,'↵').replace(/\t/g,'⇥');
+const S={step:0,rows:null,col:[],sel:new Set(),hist:[],redo:[],show:300,name:'',prec:'y',pd:'',err:'',cats:{},ty:new Map(),nsus:0,out:'u8'};
+CATS.forEach(c=>S.cats[c.id]=c.on);
+const LB=['유형 선택','파일 올리기','자료 정보','검토·선택','결과 확인'];
+function calc(){S.ty=new Map();S.rows.forEach((row,r)=>{if(!r)return;row.forEach((v,c)=>{if(v==='')return;const t=S.col[c]||detVal(v);if(t)S.ty.set(r+','+c,t)})});S.nsus=S.ty.size}
+function setOut(){S.out=S.enc=='utf-8'?(S.bom?'u8b':'u8'):'kr'}
+function parseNow(){S.err='';const t=new TextDecoder(S.enc).decode(S.buf);if(t.includes('\u0000')){S.rows=null;S.err='텍스트 형식의 CSV가 아닙니다. 다른 파일이 선택되었는지 확인해 주세요.';return}
+ S.delim=detDelim(t);S.rows=parseCSV(t,S.delim);S.eol=t.includes('\r\n')?'\r\n':t.includes('\n')?'\n':t.includes('\r')?'\r':'\r\n';S.endNL=/[\r\n]$/.test(t);
+ if(!S.rows.length){S.rows=null;S.err='파일에 내용이 없습니다.';return}
+ const n=Math.max(...S.rows.map(r=>r.length));S.col=Array.from({length:n},(_,i)=>guessCol(S.rows[0][i]||''));S.sel=new Set();S.hist=[];S.redo=[];S.show=300;calc()}
+async function load(f){S.err='';S.rows=null;if(!/\.csv$/i.test(f.name)){S.err='CSV 파일(.csv)만 올릴 수 있습니다. 엑셀 파일은 엑셀에서 CSV로 저장한 뒤 올려 주세요.';return render()}
+ if(f.size>50*1048576){S.err='파일이 50MB를 넘습니다. 나눠서 올려 주세요.';return render()}if(!f.size){S.err='빈 파일입니다.';return render()}
+ try{S.buf=await f.arrayBuffer()}catch(e){S.err='파일을 읽지 못했습니다.';return render()}
+ const u=new Uint8Array(S.buf);S.bom=u[0]==239&&u[1]==187&&u[2]==191;S.fn=f.name;S.enc=detEnc(S.buf);setOut();parseNow();render()}
+const nm=()=>S.rows?Math.max(...S.rows.map(r=>r.length)):0;
+function head(){const p=period(S.prec,S.pd),b=badName(S.name),pr=[];if(!S.name.trim())pr.push('자료명을 입력해 주세요.');if(b.length)pr.push('파일명에 쓸 수 없는 문자가 있습니다: '+[...new Set(b)].join(' ')+' (지워 주세요)');if(!p)pr.push(S.prec=='y'?'기준연도 4자리를 입력해 주세요.':S.prec=='m'?'기준 연월을 선택해 주세요.':'기준일자를 선택해 주세요.');return{p,pr,fn:pr.length?'':fileName(S.name,p)}}
+function V0(){return`<div class=box><h2>어떤 자료를 가공할까요?</h2><p>올린 원본은 바뀌지 않고, 가공본이 따로 만들어집니다.</p><div class=cards><button class=card data-a=go data-n=1>정형데이터 (CSV)<small>CSV 업로드 → 가공된 CSV 다운로드</small></button><div class="card off">비정형 문서<small>PDF·HWPX 업로드 → 가공된 PDF 다운로드<br>1차 버전에서는 아직 지원하지 않습니다.</small></div></div></div>`}
+function V1(){let h=`<div class=box><h2>CSV 파일을 올려 주세요</h2><label class=drop id=dz><input type=file id=fi accept=".csv"><b>여기에 파일을 끌어다 놓거나 눌러서 선택</b><p class=sm>.csv 파일, 50MB 이하</p></label>`;if(S.err)h+=`<div class=err>${esc(S.err)}</div>`;
+ if(S.rows){const n=nm();h+=`<div class=ok><b>${esc(S.fn)}</b> · ${S.rows.length-1}행 · ${n}열 (첫 줄은 열 이름으로 처리)</div><div class=row><label>글자 저장 방식 <select id=enc><option value=utf-8 ${S.enc=='utf-8'?'selected':''}>UTF-8</option><option value=euc-kr ${S.enc!='utf-8'?'selected':''}>한국어 옛 방식(CP949)</option></select></label></div><p class=sm>아래 미리보기에서 한글이 깨져 보이면 저장 방식을 바꿔 주세요.</p><div class=tw><table>${S.rows.slice(0,4).map(r=>'<tr>'+r.map(v=>`<td>${esc(vis(v))}</td>`).join('')+'</tr>').join('')}</table></div><p style="margin-top:16px"><button class=btn data-a=go data-n=2>다음</button></p>`}
+ return h+'</div>'}
+function V2(){const h=head();return`<div class=box><h2>자료 정보를 입력해 주세요</h2><label class=f>자료명 (필수)</label><input type=text id=nm value="${esc(S.name)}" placeholder="예: 공유데이터목록"><label class=f>기준시점 표기 방식</label><div class=row><select id=pc><option value=y ${S.prec=='y'?'selected':''}>연도 (2026)</option><option value=m ${S.prec=='m'?'selected':''}>연월 (2026.10)</option><option value=d ${S.prec=='d'?'selected':''}>연월일 (2026.10.16)</option></select>${S.prec=='y'?`<input type=number id=pd min=1900 max=2100 value="${esc(S.pd)}" placeholder="2026">`:S.prec=='m'?`<input type=month id=pd value="${esc(S.pd)}">`:`<input type=date id=pd value="${esc(S.pd)}">`}</div><p class=sm>입력한 시점보다 자세한 날짜는 붙지 않습니다.</p><div id=pr></div><p style="margin-top:16px"><button class="btn g" data-a=go data-n=1>이전</button> <button class=btn id=nx data-a=go data-n=3 ${h.pr.length?'disabled':''}>다음</button></p></div>`}
+function updPr(){const h=head();$('#pr').innerHTML=h.pr.map(x=>`<div class=warn>${esc(x)}</div>`).join('');$('#nx').disabled=!!h.pr.length}
+function tbl(mode,F){const R=mode=='fin'?F.R:S.rows,n=nm(),end=Math.min(R.length,S.show+1);let re=null,rm=null;if(mode=='fin'){re=mkRe(S.cats,false);rm=mkRe(S.cats,true)}
+ let h='<div class=tw><table><tr><th class=rn></th>';for(let c=0;c<n;c++){h+='<th>'+(mode=='rev'?`${esc(R[0][c]||'(열 '+(c+1)+')')}<br><select data-col=${c}><option value="">유형 없음</option>${Object.keys(TL).map(t=>`<option value=${t} ${S.col[c]==t?'selected':''}>${TL[t]}</option>`).join('')}</select>${S.col[c]?`<br><button class="btn s g" data-a=colall data-c=${c}>열 전체</button>`:''}`:disp(R[0][c]||'',re,F))+'</th>'}
+ h+='</tr>';for(let r=1;r<end;r++){h+=`<tr><td class=rn ${mode=='rev'?`data-a=row data-r=${r} style="cursor:pointer" title="이 행의 의심 항목 선택/해제"`:''}>${r}</td>`;for(let c=0;c<n;c++){const v=R[r][c]??'',k=r+','+c,id=`id=c${r}_${c}`;
+  if(mode=='rev'){const t=S.ty.get(k);if(!t){h+=`<td ${id}>${esc(vis(v))}</td>`;continue}const on=S.sel.has(k),m=M[t](v);
+   h+=!on?`<td ${id} class=sus data-a=cell data-r=${r} data-c=${c} title="${TL[t]} 의심">${esc(vis(v))}</td>`:m===null?`<td ${id} class=warn2 data-a=cell data-r=${r} data-c=${c} title="확인 필요: 주소 범위를 확신할 수 없어 가공하지 않습니다">⚠ 확인 필요 ${esc(v)}</td>`:`<td ${id} class=on data-a=cell data-r=${r} data-c=${c}><s>${esc(vis(v))}</s> → <b>${esc(m)}</b></td>`}
+  else h+=`<td ${id} ${F.mk.has(k)?'class=mk':''}>${disp(v,F.mk.has(k)?rm:re,F)}</td>`}h+='</tr>'}
+ h+='</table></div>';if(end<R.length)h+=`<p><button class="btn g s" data-a=more>${R.length-end}행 더 보기</button></p>`;return h}
+function disp(v,re){if(!re)return esc(vis(v));return v.split(re).map((p,i)=>{if(!(i%2))return esc(vis(p));const x=vis(p);return`<i class=x>${esc(x.trim()?x:'□')}</i>`}).join('')}
+function V3(){const un=[...S.sel].filter(k=>{const[r,c]=k.split(',').map(Number),t=S.ty.get(k);return t&&M[t](S.rows[r][c])===null}).length;
+ return`<div class=box><h2>개인정보 의심 항목을 확인해 주세요</h2><p>노란 칸은 개인정보로 의심되는 값입니다. 칸을 누르면 마스킹 대상으로 선택되며(파란 칸), 다시 누르면 해제됩니다. 열 위의 유형은 직접 바꿀 수 있습니다.</p><div class=warn>자동 탐지는 검토를 돕는 기능입니다. 개인정보를 모두 찾아냈다는 뜻이 아니므로 표 전체를 직접 확인해 주세요. 유형이 없는 열의 값은 마스킹되지 않습니다.</div>
+ <p><span class=pill>의심 ${S.nsus}칸</span><span class=pill>선택 ${S.sel.size}칸</span>${un?`<span class=pill style="background:#ffe0b2">확인 필요 ${un}칸</span>`:''}</p>
+ <p><button class="btn g s" data-a=selsus>의심 항목 모두 선택</button> <button class="btn g s" data-a=clr>선택 모두 해제</button> <button class="btn g s" data-a=undo ${S.hist.length?'':'disabled'}>실행 취소</button> <button class="btn g s" data-a=redo ${S.redo.length?'':'disabled'}>다시 실행</button></p>${tbl('rev')}<p style="margin-top:16px"><button class="btn g" data-a=go data-n=2>이전</button> <button class=btn data-a=go data-n=4>가공 결과 보기</button></p></div>`}
+function V4(){const h=head(),F=applyMask(S.rows,S.sel,S.ty);S.F=F;const sc=scanSpecial(F.R,F.mk,S.cats),tot=Object.values(F.cnt).reduce((a,b)=>a+b,0);
+ return`<div class=box><h2>가공 결과를 확인해 주세요</h2><div class=ok>선택한 ${tot}칸이 마스킹되었습니다. 이는 선택한 항목의 처리 결과이며, 파일 전체에 개인정보가 없다는 뜻이 아닙니다.</div>
+ ${Object.keys(F.cnt).map(t=>`<span class=pill>${TL[t]} ${F.cnt[t]}칸</span>`).join('')}${F.un?`<div class=warn>주소 ${F.un}칸은 시·군·구를 확신할 수 없어 <b>가공하지 않았습니다</b>. 이전 화면에서 확인해 주세요.</div>`:''}
+ <h2 style="margin-top:22px">특수문자 점검</h2><p class=sm>등록 시스템의 정확한 기준을 몰라 임시 기준으로 표시합니다. 항목을 켜고 꺼서 맞춰 주세요. 마스킹으로 생긴 *는 제외됩니다. 값은 바뀌지 않고 표시만 합니다.</p><div class=cats>${CATS.map(c=>`<label><input type=checkbox data-cat=${c.id} ${S.cats[c.id]?'checked':''}> ${esc(c.n)} ${sc.cnt[c.id]?`<b style="color:#c01020">${sc.cnt[c.id]}칸</b>`:''}</label>`).join('')}</div>
+ ${sc.cells.length?`<p>${sc.cells.slice(0,30).map(([r,c,i])=>`<button class="btn s g" data-a=jump data-r=${r} data-c=${c}>${r}행 ${c+1}열</button>`).join(' ')}${sc.cells.length>30?` 외 ${sc.cells.length-30}건`:''}</p>`:'<div class=ok>켜 둔 기준으로는 특수문자가 발견되지 않았습니다.</div>'}
+ <h2 style="margin-top:22px">저장될 CSV 미리보기</h2>${tbl('fin',F)}
+ <h2 style="margin-top:22px">다운로드</h2><label class=f>글자 저장 방식</label><select id=out><option value=u8b ${S.out=='u8b'?'selected':''}>UTF-8 (BOM 포함)</option><option value=u8 ${S.out=='u8'?'selected':''}>UTF-8 (BOM 없음)</option><option value=kr ${S.out=='kr'?'selected':''}>한국어 옛 방식(CP949)</option></select>${S.outErr?`<div class=err>${esc(S.outErr)}</div>`:''}
+ <label class=f>저장될 파일명</label>${h.pr.length?h.pr.map(x=>`<div class=warn>${esc(x)}</div>`).join(''):`<p><b>${esc(h.fn)}</b></p>`}
+ <p style="margin-top:16px"><button class="btn g" data-a=go data-n=3>이전</button> <button class=btn data-a=dl ${h.pr.length?'disabled':''}>CSV 다운로드</button> <button class="btn g" data-a=go data-n=2>자료 정보 수정</button></p></div>`}
+function render(){const y=scrollY,tw=$('.tw'),tl=tw?[tw.scrollLeft,tw.scrollTop]:0;$('#st').innerHTML=LB.map((l,i)=>`<span class="${i==S.step?'on':''}">${i+1}. ${l}</span>`).join('');$('#app').innerHTML=[V0,V1,V2,V3,V4][S.step]();
+ if(S.step==2)updPr();if(S.step==1)bindDz();scrollTo(0,y);const t2=$('.tw');if(t2&&tl){t2.scrollLeft=tl[0];t2.scrollTop=tl[1]}}
+function bindDz(){const d=$('#dz'),f=$('#fi');f.onchange=()=>f.files[0]&&load(f.files[0]);['dragover','dragenter'].forEach(e=>d.addEventListener(e,x=>{x.preventDefault();d.classList.add('hv')}));['dragleave','drop'].forEach(e=>d.addEventListener(e,x=>{x.preventDefault();d.classList.remove('hv')}));d.addEventListener('drop',x=>{const g=x.dataTransfer.files[0];g&&load(g)})}
+const push=()=>{S.hist.push([...S.sel]);S.redo=[]};
+function download(){const h=head();if(h.pr.length)return;const F=applyMask(S.rows,S.sel,S.ty),txt=serCSV(F.R,S.delim,S.eol,S.endNL);let bytes;S.outErr='';
+ if(S.out=='kr'){const e=encKR(txt);if(e.bad.length){S.outErr='CP949로 저장할 수 없는 글자가 있습니다: '+e.bad.slice(0,10).join(' ')+' → UTF-8로 저장해 주세요.';return render()}bytes=e.bytes}
+ else{const b=new TextEncoder().encode(txt);if(S.out=='u8b'){bytes=new Uint8Array(b.length+3);bytes.set([239,187,191]);bytes.set(b,3)}else bytes=b}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'text/csv'}));a.download=h.fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,r=+t.dataset.r,c=+t.dataset.c;
+ if(a=='go'){S.step=+t.dataset.n;S.outErr='';render()}
+ else if(a=='cell'){push();const k=r+','+c;S.sel.has(k)?S.sel.delete(k):S.sel.add(k);render()}
+ else if(a=='row'){push();const ks=[...S.ty.keys()].filter(k=>k.split(',')[0]==r),all=ks.every(k=>S.sel.has(k));ks.forEach(k=>all?S.sel.delete(k):S.sel.add(k));render()}
+ else if(a=='colall'){push();const ks=[...S.ty.keys()].filter(k=>+k.split(',')[1]==c),all=ks.length&&ks.every(k=>S.sel.has(k));ks.forEach(k=>all?S.sel.delete(k):S.sel.add(k));render()}
+ else if(a=='selsus'){push();S.ty.forEach((_,k)=>S.sel.add(k));render()}
+ else if(a=='clr'){push();S.sel=new Set();render()}
+ else if(a=='undo'&&S.hist.length){S.redo.push([...S.sel]);S.sel=new Set(S.hist.pop());render()}
+ else if(a=='redo'&&S.redo.length){S.hist.push([...S.sel]);S.sel=new Set(S.redo.pop());render()}
+ else if(a=='more'){S.show+=300;render()}
+ else if(a=='jump'){S.show=Math.max(S.show,r+1);render();const el=document.getElementById(`c${r}_${c}`);el&&el.scrollIntoView({block:'center',inline:'center'})}
+ else if(a=='dl')download()});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.col!==undefined){S.col[+t.dataset.col]=t.value;const o=S.sel;calc();S.sel=new Set([...o].filter(k=>S.ty.has(k)));render()}
+ else if(t.id=='enc'){S.enc=t.value;setOut();parseNow();render()}else if(t.id=='pc'){S.prec=t.value;S.pd='';render()}
+ else if(t.id=='out'){S.out=t.value;S.outErr='';render()}else if(t.dataset.cat){S.cats[t.dataset.cat]=t.checked;render()}});
+document.addEventListener('input',e=>{if(e.target.id=='nm'){S.name=e.target.value;updPr()}else if(e.target.id=='pd'){S.pd=e.target.value;updPr()}});
+render();
+</script></main></body></html>
